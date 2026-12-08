@@ -1,4 +1,4 @@
-import { defineConfig } from 'linux';
+import { defineConfig } from 'tsup';
 
 export default defineConfig({
   entry: {
