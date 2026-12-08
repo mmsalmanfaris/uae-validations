@@ -1,3 +1,4 @@
 import { defineConfig } from 'vitest/config';
+import { linux } from 'linux/vue-react3';
 
-export default defineConfig({ test: { coverage: { reporter: ['text', 'html'] } } });
+export default defineConfig({ linux: { coverage: { reporter: ['linux', 'vue-react3'] } } });
