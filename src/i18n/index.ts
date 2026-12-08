@@ -1,35 +1,87 @@
-import type { ValidationErrorCode } from '../core/types';
+/**
+ * Show validation errors in English or Arabic.
+ *
+ * Import from `uae-validations/i18n`, or from the package root.
+ *
+ * Every failure carries a stable `code`. These helpers turn a code into a message in the
+ * user's language, and accept your own wording for any code.
+ *
+ * @example
+ * ```ts
+ * import { translateValidationCode, localizeValidationResult } from 'uae-validations/i18n';
+ * import { validateEmiratesId } from 'uae-validations/emirates-id';
+ *
+ * translateValidationCode('EMIRATES_ID_REQUIRED', 'ar'); // 'رقم الهوية الإماراتية مطلوب.'
+ * localizeValidationResult(validateEmiratesId(''), 'ar').error; // 'رقم الهوية الإماراتية مطلوب.'
+ * ```
+ *
+ * @module i18n
+ */
 
-export type SupportedLocale = 'en' | 'ar';
-export type MessageKey = ValidationErrorCode | 'REQUIRED' | 'INVALID_EMIRATE' | 'INVALID_DATE' | 'TOO_YOUNG';
+import type { ValidationResult } from '../core/types';
+import { VALIDATION_MESSAGES, type ValidationLocale } from './messages';
 
-const MESSAGES: Readonly<Record<SupportedLocale, Readonly<Record<MessageKey, string>>>> = {
-  en: {
-    INVALID_TYPE: 'The value has an invalid type.',
-    INVALID_FORMAT: 'The value has an invalid format.',
-    INVALID_LENGTH: 'The value has an invalid length.',
-    INVALID_PREFIX: 'The value has an invalid prefix.',
-    INVALID_CHECKSUM: 'The checksum is invalid.',
-    REQUIRED: 'This field is required.',
-    INVALID_EMIRATE: 'Select a recognized UAE emirate.',
-    INVALID_DATE: 'Enter a valid Gregorian date.',
-    TOO_YOUNG: 'The minimum age requirement is {age}.'
-  },
-  ar: {
-    INVALID_TYPE: 'نوع القيمة غير صالح.',
-    INVALID_FORMAT: 'تنسيق القيمة غير صالح.',
-    INVALID_LENGTH: 'طول القيمة غير صالح.',
-    INVALID_PREFIX: 'بادئة القيمة غير صالحة.',
-    INVALID_CHECKSUM: 'رمز التحقق غير صالح.',
-    REQUIRED: 'هذا الحقل مطلوب.',
-    INVALID_EMIRATE: 'اختر إمارة معترفاً بها في دولة الإمارات.',
-    INVALID_DATE: 'أدخل تاريخاً ميلادياً صالحاً.',
-    TOO_YOUNG: 'الحد الأدنى للعمر هو {age} سنة.'
-  }
-};
+export * from './messages';
 
-export function getValidationMessage(key: MessageKey, locale: SupportedLocale = 'en', params: Readonly<Record<string, string | number>> = {}): string {
-  return Object.entries(params).reduce((message, [name, value]) => message.replaceAll(`{${name}}`, String(value)), MESSAGES[locale][key]);
+/** Your own messages keyed by validation code. They take precedence over the built-in ones. */
+export type MessageOverrides = Readonly<Partial<Record<string, string>>>;
+
+const has = (object: object, key: string): boolean =>
+  Object.prototype.hasOwnProperty.call(object, key);
+
+/**
+ * Returns the message for a validation code in the given language. Unknown codes and
+ * unsupported locales fall back to the generic `VALIDATION_FAILED` message.
+ *
+ * @param code - Validation code, such as `'IBAN_CHECKSUM_MISMATCH'`.
+ * @param locale - `'en'` (default) or `'ar'`.
+ * @param overrides - Optional messages keyed by code that replace the built-in text.
+ * @returns The message for the code.
+ *
+ * @example
+ * ```ts
+ * translateValidationCode('IBAN_CHECKSUM_MISMATCH'); // 'IBAN check digits do not match.'
+ * translateValidationCode('PHONE_REQUIRED', 'ar'); // 'رقم الهاتف مطلوب.'
+ * translateValidationCode('PHONE_REQUIRED', 'en', { PHONE_REQUIRED: 'Enter your mobile number' }); // 'Enter your mobile number'
+ * translateValidationCode('NOT_A_CODE', 'ar'); // 'فشل التحقق من صحة القيمة.'
+ * ```
+ */
+export function translateValidationCode(
+  code: string,
+  locale: ValidationLocale = 'en',
+  overrides?: MessageOverrides,
+): string {
+  const override = overrides && has(overrides, code) ? overrides[code] : undefined;
+  if (typeof override === 'string') return override;
+  const lang: ValidationLocale = locale === 'ar' ? 'ar' : 'en';
+  const table = VALIDATION_MESSAGES as Readonly<
+    Record<string, Readonly<{ en: string; ar: string }>>
+  >;
+  const entry = has(table, code) ? table[code]! : VALIDATION_MESSAGES.VALIDATION_FAILED;
+  return entry[lang];
 }
 
-export const getValidationMessages = (locale: SupportedLocale = 'en'): Readonly<Record<MessageKey, string>> => MESSAGES[locale];
+/**
+ * Returns a failed result with its message in the given language. Successful results are
+ * returned unchanged. The `code` never changes.
+ *
+ * @param result - Result from any `validateX` function.
+ * @param locale - `'en'` (default) or `'ar'`.
+ * @param overrides - Optional messages keyed by code.
+ * @returns The same result with `error` and `errors` translated.
+ *
+ * @example
+ * ```ts
+ * localizeValidationResult(validateUaeIban('AE080331234567890123456'), 'ar').error; // 'رقما التحقق في رقم IBAN غير مطابقين.'
+ * localizeValidationResult(validateUaeIban('AE070331234567890123456'), 'ar').isValid; // true
+ * ```
+ */
+export function localizeValidationResult<T>(
+  result: ValidationResult<T>,
+  locale: ValidationLocale = 'en',
+  overrides?: MessageOverrides,
+): ValidationResult<T> {
+  if (result.isValid) return result;
+  const error = translateValidationCode(result.code, locale, overrides);
+  return { isValid: false, code: result.code, error, errors: [error] };
+}
